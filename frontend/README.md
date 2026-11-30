@@ -45,8 +45,12 @@ npm run build
 - Image publication uploads to `/api/media` first, then sends multipart post fields
   with the original file as `media`. The post serializer cannot accept the returned
   upload URL. The successful first upload is remembered while retrying the draft.
-- Like/unlike send `{postId}`; follow/unfollow send `{authorId}`. All endpoint paths
-  remain in `src/api.js`. Boolean action responses and empty 204s are accepted.
+- Like and follow each use one endpoint. `POST /api/like` with `{postId}` creates a like
+  and `DELETE /api/like` with `{postId}` removes it. `POST /api/follow` and
+  `DELETE /api/follow` work the same way with `{authorId}`. Both calls are idempotent.
+  Each post's `likedByMe` and `followingAuthor` flags choose the toggle label: "Like"
+  or "Unlike", "Follow" or "Unfollow". Endpoint paths remain in `src/api.js`. Boolean
+  action responses and empty 204s are accepted.
 - Logout clears client state. Reload signs out. Automatic token refresh is not
   implemented. Failed requests preserve error/retry states.
 
@@ -57,11 +61,11 @@ Image publication is still blocked by backend code: `post_media_upload_to` reads
 sends the accepted multipart shape but cannot repair that server-side save failure.
 The separate first upload can leave an unused file; no cleanup endpoint exists.
 
-Anonymous feeds and fetching full user profiles are unavailable from the current
-backend. Relationship flags are absent, so social controls remain explicit actions,
-not state-aware toggles. Other authors are labeled by ID.
+Fetching full user profiles is unavailable from the current backend. Other authors are
+labeled by ID. Each toggle reflects the server state from the last feed load, and a
+successful change refetches the feed to resync it.
 
-The 26 frontend tests use fetch stubs shaped like backend responses, not a live
+The frontend tests use fetch stubs shaped like backend responses, not a live
 PostgreSQL integration. Verify real login/register, text persistence, pagination,
 likes/follows and filtered feed membership with the running backend. Existing backend
 validation errors may appear as generic frontend messages. No backend dependencies,

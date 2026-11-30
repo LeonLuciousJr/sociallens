@@ -6,8 +6,8 @@
 - `POST /api/auth/login` — unauthenticated; accepts credentials and returns JWT access and refresh tokens.
 - `POST /api/posts` — authenticated; accepts post content, media type, caption, and optionally an image. The view sets the author from the authenticated user.
 - `GET /api/posts` — public; returns a paginated feed, with `page`, `onlyFollowing`, and `liked` query parameters.
-- `POST /api/like` and `DELETE /api/unlike` — authenticated; accept a target `postId`.
-- `POST /api/follow` and `DELETE /api/unfollow` — authenticated; accept a target `authorId`.
+- `POST /api/like` and `DELETE /api/like` — authenticated; accept a target `postId`.
+- `POST /api/follow` and `DELETE /api/follow` — authenticated; accept a target `authorId`.
 - Image upload endpoint — authenticated; accepts an uploaded image and stores it on the server. Its exact URL depends on the route configured for `ImageUploadView`.
 - JWT access tokens — bearer tokens sent in the `Authorization` header.
 
