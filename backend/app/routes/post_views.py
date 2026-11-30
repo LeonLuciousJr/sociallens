@@ -36,6 +36,11 @@ class CreatePostSerializer(serializers.ModelSerializer):
 class PostResponseSerializer(serializers.ModelSerializer):
     mediaType = serializers.CharField(source="media_type", read_only=True)
     media_url = serializers.SerializerMethodField()
+    # Only annotated by the list query for an authenticated viewer; default to False otherwise.
+    likedByMe = serializers.BooleanField(source="liked_by_me", read_only=True, default=False)
+    followingAuthor = serializers.BooleanField(
+        source="following_author", read_only=True, default=False
+    )
 
     class Meta:
         model = Post
@@ -49,6 +54,8 @@ class PostResponseSerializer(serializers.ModelSerializer):
             "media",
             "media_url",
             "likes",
+            "likedByMe",
+            "followingAuthor",
             "created_at",
         ]
 

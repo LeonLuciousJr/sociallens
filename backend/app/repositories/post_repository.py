@@ -33,8 +33,19 @@ def list_posts(*, user_id=None, page=1, only_following=False, liked=False,):
             post_id=OuterRef("pk"),
         )
         posts = posts.annotate(is_liked=Exists(user_like)).filter(is_liked=True)
-    
-    
+
+    if user_id:
+        # Per-viewer flags so clients can render Like/Unlike and Follow/Unfollow.
+        posts = posts.annotate(
+            liked_by_me=Exists(
+                Like.objects.filter(user_id=user_id, post_id=OuterRef("pk"))
+            ),
+            following_author=Exists(
+                Follow.objects.filter(from_user_id=user_id, to_user_id=OuterRef("authorId"))
+            ),
+        )
+
+
     return (
         posts
         .annotate(likes_count=Count("likes"))

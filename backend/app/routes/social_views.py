@@ -8,6 +8,9 @@ from app.services.social_service import like_post, unlike_post, follow_user, unf
 
 
 class LikeView(APIView):
+    """POST creates a like (201 first time, 200 if already liked).
+    DELETE removes a like (always 204, so repeats are idempotent)."""
+
     permission_classes = [IsAuthenticated]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
@@ -23,11 +26,6 @@ class LikeView(APIView):
             {"liked": True, "created": created},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
-    
-    
-class UnlikeView(APIView):
-    permission_classes = [IsAuthenticated]
-    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def delete(self, request):
         post_id = request.data.get("postId")
@@ -38,8 +36,12 @@ class UnlikeView(APIView):
         )
 
         return Response(status=status.HTTP_204_NO_CONTENT)
-    
+
+
 class FollowView(APIView):
+    """POST creates a follow (201 first time, 200 if already following).
+    DELETE removes a follow (always 204, so repeats are idempotent)."""
+
     permission_classes = [IsAuthenticated]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
@@ -55,11 +57,6 @@ class FollowView(APIView):
             {"followed": True, "created": created},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
-    
-    
-class UnfollowView(APIView):
-    permission_classes = [IsAuthenticated]
-    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def delete(self, request):
         to_user_id = request.data.get("authorId")
