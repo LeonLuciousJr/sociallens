@@ -65,7 +65,7 @@ function FeedResults({ filter, session, navigate, onExpired, showPublic }) {
   return <>
     {error && <Notice error onRetry={() => load(nextPage.current)}>{error}</Notice>}
     {!error && !loading && feed.posts.length === 0 && <div className="empty-state"><span className="empty-symbol" aria-hidden="true">✳</span><h2>{filter === 'public' ? 'A fresh page.' : 'Nothing here yet.'}</h2><p>{emptyMessages[filter]}</p><button className="button" onClick={filter === 'public' ? () => navigate(session ? 'compose' : 'register') : showPublic}>{filter !== 'public' ? 'Browse public posts' : session ? 'Write the first post' : 'Join SocialLens'}</button></div>}
-    <div className="posts">{feed.posts.map((post) => <PostCard key={post.id} post={post} session={session} filter={filter} onChanged={() => load(undefined)} onExpired={onExpired} />)}</div>
+    <div className="posts">{feed.posts.map((post) => <PostCard key={post.id} post={post} session={session} onChanged={() => load(undefined)} onExpired={onExpired} />)}</div>
     {loading && <Notice>Loading posts…</Notice>}
     {!loading && !error && feed.hasMore && <button className="button secondary load-more" onClick={() => load(feed.page + 1)}>Load more posts</button>}
     {!loading && !error && feed.posts.length > 0 && !feed.hasMore && <p className="feed-end">You’re all caught up.</p>}
@@ -75,7 +75,7 @@ function FeedResults({ filter, session, navigate, onExpired, showPublic }) {
 export default function FeedScreen({ session, navigate, onExpired }) {
   const [selectedFilter, setSelectedFilter] = useState('public')
   const filter = session ? selectedFilter : 'public'
-  const interactionsPending = ['like', 'unlike', 'follow', 'unfollow'].some((action) => !interactionAvailable(action))
+  const interactionsPending = ['like', 'follow'].some((kind) => !interactionAvailable(kind))
 
   return (
     <div className="feed-layout">

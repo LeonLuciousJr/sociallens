@@ -1,6 +1,6 @@
 import { afterEach, test } from 'vitest'
 import assert from 'node:assert/strict'
-import { ApiError, API_ROUTES, request, register, login, getPosts, publishText, publishPost, uploadImage, authHeaders, interact, interactionAvailable, createInteractionClient } from '../src/api.js'
+import { ApiError, API_ROUTES, request, register, login, getPosts, publishText, publishPost, uploadImage, authHeaders, setInteraction, interactionAvailable, createInteractionClient } from '../src/api.js'
 import { readPost, readTokenUser, readMedia, safeMediaUrl } from '../src/contract.js'
 
 const originalFetch = globalThis.fetch
@@ -114,7 +114,8 @@ test('valid empty feeds work; malformed envelopes and posts fail visibly', async
 test('response adapters preserve clarified fields without backend-only data', () => {
   assert.deepEqual(readTokenUser(tokenResponse.access), user)
   assert.equal(readTokenUser('opaque-token'), null)
-  assert.deepEqual(readPost({ ...post, unknown: 'ignored' }), { id: post.id, authorId: post.authorId, title: post.title, body: post.body, mediaType: post.mediaType, caption: '', likes: 3, createdAt: post.created_at, imageUrl: null })
+  assert.deepEqual(readPost({ ...post, unknown: 'ignored' }), { id: post.id, authorId: post.authorId, title: post.title, body: post.body, mediaType: post.mediaType, caption: '', likes: 3, likedByMe: false, followingAuthor: false, createdAt: post.created_at, imageUrl: null })
+  assert.deepEqual(readPost({ ...post, likedByMe: true, followingAuthor: true }), { id: post.id, authorId: post.authorId, title: post.title, body: post.body, mediaType: post.mediaType, caption: '', likes: 3, likedByMe: true, followingAuthor: true, createdAt: post.created_at, imageUrl: null })
   assert.throws(() => readPost({ post_id: '1', content: 'unknown' }))
   assert.equal(readPost({ ...post, mediaType: 'IMAGE', media_url: '/uploads/photo.png' }).imageUrl, '/uploads/photo.png')
 })
@@ -189,37 +190,63 @@ test('malformed upload/publish responses are not claimed as success', async () =
   await assert.rejects(publishText({ title: 'Title', body: 'Body' }, session), /Check the feed/)
 })
 
-test('confirmed interaction routes enable controls', () => {
-  for (const action of ['like', 'unlike', 'follow', 'unfollow']) {
-    assert.equal(API_ROUTES[action], `/api/${action}`)
-    assert.equal(interactionAvailable(action), true)
+test('confirmed interaction routes enable controls and removed routes are gone', () => {
+  for (const kind of ['like', 'follow']) {
+    assert.equal(API_ROUTES[kind], `/api/${kind}`)
+    assert.equal(interactionAvailable(kind), true)
   }
+  assert.equal(API_ROUTES.unlike, undefined)
+  assert.equal(API_ROUTES.unfollow, undefined)
+  assert.equal(interactionAvailable('unlike'), false)
+  assert.equal(interactionAvailable('unfollow'), false)
   assert.equal(interactionAvailable('comment'), false)
 })
 
-test('interaction transport uses body identifiers, Bearer auth, and correct methods', async () => {
-  const routes = { like: '/api/like', unlike: '/api/unlike', follow: '/api/follow', unfollow: '/api/unfollow' }
-  for (const action of Object.keys(routes)) {
-    globalThis.fetch = async (url, options) => {
-      assert.equal(url, routes[action])
-      assert.equal(url.includes('#'), false)
+test('interaction transport: POST creates and DELETE removes, both on the same route with body identifiers', async () => {
+  const cases = [
+    { kind: 'like', enable: true, url: '/api/like', method: 'POST', body: { postId: 'id-1' } },
+    { kind: 'like', enable: false, url: '/api/like', method: 'DELETE', body: { postId: 'id-1' } },
+    { kind: 'follow', enable: true, url: '/api/follow', method: 'POST', body: { authorId: 'id-1' } },
+    { kind: 'follow', enable: false, url: '/api/follow', method: 'DELETE', body: { authorId: 'id-1' } },
+  ]
+  for (const { kind, enable, url, method, body } of cases) {
+    globalThis.fetch = async (requestUrl, options) => {
+      assert.equal(requestUrl, url)
+      assert.equal(requestUrl.includes('#'), false)
+      assert.equal(options.method, method)
       assert.equal(options.headers.Authorization, `Bearer ${tokenResponse.access}`)
       assert.equal(options.headers['Content-Type'], 'application/json')
-      assert.deepEqual(JSON.parse(options.body), action.includes('like') ? { postId: 'id-1' } : { authorId: 'id-1' })
-      assert.equal(options.method, action.startsWith('un') ? 'DELETE' : 'POST')
-      return action.startsWith('un') ? new Response(null, { status: 204 }) : json({ userId: 'user-1' }, 201)
+      assert.deepEqual(JSON.parse(options.body), body)
+      return method === 'DELETE' ? new Response(null, { status: 204 }) : json({ userId: 'user-1' }, 201)
     }
-    await interact(action, 'id-1', session)
+    await setInteraction(kind, 'id-1', enable, session)
   }
+})
+
+test('repeated interactions are safe: create and remove each accept the idempotent response', async () => {
+  const responses = []
+  globalThis.fetch = async (_url, options) => {
+    responses.push(options.method)
+    // First create is 201, a repeat is 200 with created:false; remove is always 204.
+    if (options.method === 'DELETE') return new Response(null, { status: 204 })
+    return responses.length === 1 ? json({ liked: true, created: true }, 201) : json({ liked: true, created: false }, 200)
+  }
+  assert.deepEqual(await setInteraction('like', 'id-1', true, session), { liked: true, created: true })
+  assert.deepEqual(await setInteraction('like', 'id-1', true, session), { liked: true, created: false })
+  assert.equal(await setInteraction('like', 'id-1', false, session), null)
+  assert.equal(await setInteraction('like', 'id-1', false, session), null)
+  assert.deepEqual(responses, ['POST', 'POST', 'DELETE', 'DELETE'])
 })
 
 test('invalid or unavailable interactions never reach the network', async () => {
   globalThis.fetch = async () => assert.fail('No network expected')
-  await assert.rejects(createInteractionClient({})('like', 'post-1', session), /not available/)
-  await assert.rejects(interact('comment', 'post-1', session), /not available/)
-  for (const action of ['like', 'unlike', 'follow', 'unfollow']) {
-    await assert.rejects(interact(action, '', session), /valid identifier/)
-    await assert.rejects(interact(action, 'id-1', null), { status: 401 })
+  await assert.rejects(createInteractionClient({})('like', 'post-1', true, session), /not available/)
+  await assert.rejects(setInteraction('unlike', 'post-1', true, session), /not available/)
+  await assert.rejects(setInteraction('comment', 'post-1', true, session), /not available/)
+  await assert.rejects(setInteraction('like', 'post-1', 'yes', session), /not available/)
+  for (const kind of ['like', 'follow']) {
+    await assert.rejects(setInteraction(kind, '', true, session), /valid identifier/)
+    await assert.rejects(setInteraction(kind, 'id-1', true, null), { status: 401 })
   }
 })
 

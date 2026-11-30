@@ -42,6 +42,9 @@ export function readPost(post) {
     mediaType: post.mediaType,
     caption: post.caption ?? '',
     likes,
+    // Per-viewer state drives the Like/Unlike and Follow/Unfollow toggles. Anonymous responses omit them.
+    likedByMe: post.likedByMe === true,
+    followingAuthor: post.followingAuthor === true,
     createdAt,
     // Backend serializer exposes file URLs separately from the text body.
     imageUrl: post.mediaType === 'IMAGE' ? safeMediaUrl(post.media_url) || safeMediaUrl(post.media) : null,

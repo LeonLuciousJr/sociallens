@@ -6,10 +6,11 @@ export const API_ROUTES = Object.freeze({
   posts: '/api/posts',
   media: '/api/media',
   like: '/api/like',
-  unlike: '/api/unlike',
   follow: '/api/follow',
-  unfollow: '/api/unfollow',
 })
+
+// Each interaction kind names the body field that identifies its target.
+const INTERACTION_TARGETS = Object.freeze({ like: 'postId', follow: 'authorId' })
 
 export class ApiError extends Error {
   constructor(message, status = 0) {
@@ -174,25 +175,29 @@ export async function publishPost({ title, body = '', image = null, caption = ''
 
 export const publishText = (draft, session, signal) => publishPost({ title: draft.title, body: draft.body }, session, signal)
 
-export function interactionAvailable(action) {
-  return ['like', 'unlike', 'follow', 'unfollow'].includes(action) && typeof API_ROUTES[action] === 'string'
+export function interactionAvailable(kind) {
+  return Object.keys(INTERACTION_TARGETS).includes(kind) && typeof API_ROUTES[kind] === 'string'
 }
 
+// Sets the viewer's relationship to a target. enable=true POSTs (create, idempotent),
+// enable=false DELETEs (remove, idempotent), so repeating either call is safe.
 // Injectable route table is for isolated tests; the application uses API_ROUTES.
 export function createInteractionClient(routes = API_ROUTES) {
-  return async function interaction(action, id, session, signal) {
+  return async function setInteraction(kind, id, enable, session, signal) {
     const headers = authHeaders(session)
-    if (!['like', 'unlike', 'follow', 'unfollow'].includes(action)
-      || typeof routes[action] !== 'string' || !routes[action]) {
+    if (!Object.keys(INTERACTION_TARGETS).includes(kind)
+      || typeof routes[kind] !== 'string' || !routes[kind]) {
       throw new ApiError('This action is not available yet.')
     }
     if (typeof id !== 'string' || !id) throw new ApiError('This action needs a valid identifier.')
-    const body = action === 'like' || action === 'unlike' ? { postId: id } : { authorId: id }
-    return request(routes[action], {
-      method: action === 'unlike' || action === 'unfollow' ? 'DELETE' : 'POST',
-      body, signal, headers,
+    if (typeof enable !== 'boolean') throw new ApiError('This action is not available yet.')
+    return request(routes[kind], {
+      method: enable ? 'POST' : 'DELETE',
+      body: { [INTERACTION_TARGETS[kind]]: id },
+      signal,
+      headers,
     })
   }
 }
 
-export const interact = createInteractionClient()
+export const setInteraction = createInteractionClient()

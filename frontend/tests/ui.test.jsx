@@ -11,7 +11,7 @@ import PostCard from '../src/components/PostCard.jsx'
 import { AuthContext } from '../src/auth/AuthContext.js'
 import * as api from '../src/api.js'
 
-vi.mock('../src/api.js', () => ({ login: vi.fn(), register: vi.fn(), getPosts: vi.fn(), publishPost: vi.fn(), uploadImage: vi.fn(), interact: vi.fn(), interactionAvailable: vi.fn(() => true) }))
+vi.mock('../src/api.js', () => ({ login: vi.fn(), register: vi.fn(), getPosts: vi.fn(), publishPost: vi.fn(), uploadImage: vi.fn(), setInteraction: vi.fn(), interactionAvailable: vi.fn(() => true) }))
 const session = { user: { id: 'me' }, accessToken: 'fixture', refreshToken: 'fixture-refresh' }
 const post = { id: 'p1', authorId: 'other', title: 'A perspective', body: 'A thoughtful post', mediaType: 'TEXT', likes: 1, createdAt: '2026-11-02T12:00:00Z', caption: '' }
 const page = (posts = [], hasMore = false, number = 1) => ({ posts, hasMore, page: number })
@@ -27,7 +27,7 @@ beforeEach(() => {
   api.register.mockResolvedValue(session)
   api.publishPost.mockResolvedValue(post)
   api.uploadImage.mockResolvedValue('/uploads/test.png')
-  api.interact.mockResolvedValue(null)
+  api.setInteraction.mockResolvedValue(null)
   URL.createObjectURL = vi.fn(() => 'blob:preview')
   URL.revokeObjectURL = vi.fn()
 })
@@ -129,34 +129,89 @@ test('expired feed session invokes expiry handler', async () => {
   await waitFor(() => expect(expired).toHaveBeenCalledOnce())
 })
 
-test.each(['TEXT', 'IMAGE'])('%s posts expose other-author social controls and refresh after actions', async (mediaType) => {
-  const changed = vi.fn(); const pending = deferred(); api.interact.mockReturnValueOnce(pending.promise)
-  render(<PostCard post={{ ...post, mediaType, imageUrl: '/uploads/a.png', caption: 'A photo' }} session={session} filter="public" onChanged={changed} onExpired={vi.fn()} />)
+test.each(['TEXT', 'IMAGE'])('%s posts expose other-author toggles and refresh after actions', async (mediaType) => {
+  const changed = vi.fn(); const pending = deferred(); api.setInteraction.mockReturnValueOnce(pending.promise)
+  render(<PostCard post={{ ...post, mediaType, imageUrl: '/uploads/a.png', caption: 'A photo' }} session={session} onChanged={changed} onExpired={vi.fn()} />)
   expect(screen.getByText('1 like')).toBeVisible()
-  for (const name of ['Like', 'Unlike', 'Follow', 'Unfollow']) expect(screen.getByRole('button', { name, exact: true })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Like', exact: true })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Follow', exact: true })).toBeEnabled()
   fireEvent.click(screen.getByRole('button', { name: 'Follow', exact: true }))
-  expect(api.interact).toHaveBeenCalledWith('follow', 'other', session, expect.any(AbortSignal))
+  expect(api.setInteraction).toHaveBeenCalledWith('follow', 'other', true, session, expect.any(AbortSignal))
   expect(screen.getByRole('button', { name: 'Like', exact: true })).toBeDisabled()
   await act(async () => pending.resolve(null)); expect(changed).toHaveBeenCalledOnce()
-  fireEvent.click(screen.getByRole('button', { name: 'Unlike', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Like', exact: true }))
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(2))
-  expect(api.interact.mock.calls[1][1]).toBe('p1')
+  expect(api.setInteraction.mock.calls[1]).toEqual(['like', 'p1', true, session, expect.any(AbortSignal)])
 })
 
-test('post ownership, filter rules, missing session, and broken images are handled', () => {
-  const props = { session, onChanged: vi.fn(), onExpired: vi.fn() }
-  const view = render(<PostCard {...props} post={{ ...post, authorId: 'me' }} filter="liked" />)
-  expect(screen.getByText('You')).toBeVisible(); expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument()
+test('toggle labels follow the viewer relationship and send the opposite request', async () => {
+  const changed = vi.fn(); api.setInteraction.mockResolvedValue(null)
+  const view = render(<PostCard post={{ ...post, likedByMe: true, followingAuthor: true }} session={session} onChanged={changed} onExpired={vi.fn()} />)
+  expect(screen.getByRole('button', { name: 'Unlike', exact: true })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Unfollow', exact: true })).toBeEnabled()
   expect(screen.queryByRole('button', { name: 'Like', exact: true })).not.toBeInTheDocument()
-  view.rerender(<PostCard {...props} post={{ ...post, mediaType: 'IMAGE', imageUrl: '/uploads/a.png', likes: 0, createdAt: 'invalid' }} filter="following" />)
   expect(screen.queryByRole('button', { name: 'Follow', exact: true })).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Unlike', exact: true }))
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1))
+  expect(api.setInteraction).toHaveBeenLastCalledWith('like', 'p1', false, session, expect.any(AbortSignal))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Unfollow', exact: true }))
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(2))
+  expect(api.setInteraction).toHaveBeenLastCalledWith('follow', 'other', false, session, expect.any(AbortSignal))
+
+  // After the refetch the post arrives in the other state; the same control now creates the relationship.
+  view.rerender(<PostCard post={post} session={session} onChanged={changed} onExpired={vi.fn()} />)
+  expect(screen.getByRole('button', { name: 'Like', exact: true })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Follow', exact: true })).toBeEnabled()
+})
+
+test('a second press while a toggle is pending is ignored, so repeated presses send one request', async () => {
+  const pending = deferred(); api.setInteraction.mockReturnValueOnce(pending.promise)
+  const changed = vi.fn()
+  render(<PostCard post={post} session={session} onChanged={changed} onExpired={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Like', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Updating…' }))
+  expect(api.setInteraction).toHaveBeenCalledOnce()
+  await act(async () => pending.resolve(null)); expect(changed).toHaveBeenCalledOnce()
+})
+
+test('each toggle keeps every label in a hidden sizer, so its width does not change with the label', async () => {
+  const pending = deferred(); api.setInteraction.mockReturnValueOnce(pending.promise)
+  const view = render(<PostCard post={post} session={session} onChanged={vi.fn()} onExpired={vi.fn()} />)
+  const labelsOf = (button) => [...button.querySelector('.toggle-sizer').children].map((node) => node.textContent)
+  const like = screen.getByRole('button', { name: 'Like', exact: true })
+  expect(like).toHaveClass('interaction-toggle')
+  expect(like.querySelector('.toggle-sizer')).toHaveAttribute('aria-hidden', 'true')
+  expect(labelsOf(like)).toEqual(['Like', 'Unlike', 'Updating…'])
+
+  view.rerender(<PostCard post={{ ...post, likedByMe: true }} session={session} onChanged={vi.fn()} onExpired={vi.fn()} />)
+  const unlike = screen.getByRole('button', { name: 'Unlike', exact: true })
+  expect(unlike).toBe(like) // same element: the label changes in place rather than remounting
+  expect(labelsOf(unlike)).toEqual(['Like', 'Unlike', 'Updating…'])
+
+  fireEvent.click(unlike)
+  expect(screen.getByRole('button', { name: 'Updating…' })).toBeDisabled()
+  expect(labelsOf(unlike)).toEqual(['Like', 'Unlike', 'Updating…'])
+  await act(async () => pending.resolve(null))
+})
+
+test('own posts hide Follow but keep Like, missing session hides controls, and broken images are handled', () => {
+  const props = { session, onChanged: vi.fn(), onExpired: vi.fn() }
+  const view = render(<PostCard {...props} post={{ ...post, authorId: 'me' }} />)
+  expect(screen.getByText('You')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Follow', exact: true })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Unfollow', exact: true })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Like', exact: true })).toBeEnabled()
+  view.rerender(<PostCard {...props} post={{ ...post, mediaType: 'IMAGE', imageUrl: '/uploads/a.png', likes: 0, createdAt: 'invalid', followingAuthor: true }} />)
+  expect(screen.getByRole('button', { name: 'Unfollow', exact: true })).toBeEnabled()
   fireEvent.error(screen.getByRole('img')); expect(screen.getByText('This image could not be displayed.')).toBeVisible()
-  view.rerender(<PostCard {...props} session={null} post={post} filter="public" />)
+  view.rerender(<PostCard {...props} session={null} post={post} />)
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
 })
 
 test('social-action failure shows error and expires unauthorized sessions', async () => {
-  api.interact.mockRejectedValue(Object.assign(new Error('Expired'), { status: 401 }))
+  api.setInteraction.mockRejectedValue(Object.assign(new Error('Expired'), { status: 401 }))
   const expired = vi.fn(); render(<PostCard post={post} session={session} onChanged={vi.fn()} onExpired={expired} />)
   fireEvent.click(screen.getByRole('button', { name: 'Like', exact: true }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Expired'); expect(expired).toHaveBeenCalledOnce()
