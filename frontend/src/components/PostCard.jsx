@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { interact, interactionAvailable } from '../api.js'
+import { interactionAvailable, setInteraction } from '../api.js'
 import Notice from './Notice.jsx'
 
-export default function PostCard({ post, session, filter, onChanged, onExpired }) {
+const PENDING_LABEL = 'Updating…'
+
+export default function PostCard({ post, session, onChanged, onExpired }) {
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [imageFailed, setImageFailed] = useState(false)
@@ -11,14 +13,15 @@ export default function PostCard({ post, session, filter, onChanged, onExpired }
   const date = new Date(post.createdAt)
   const ownPost = session?.user?.id === post.authorId
 
-  async function act(action) {
+  // enable=true creates the relationship and enable=false removes it. Both are idempotent on the server.
+  async function toggle(kind, enable) {
     if (activeRequest.current) return
     const controller = new AbortController()
     activeRequest.current = controller
-    setPending(action)
+    setPending(kind)
     setError('')
     try {
-      await interact(action, action === 'like' || action === 'unlike' ? post.id : post.authorId, session, controller.signal)
+      await setInteraction(kind, kind === 'like' ? post.id : post.authorId, enable, session, controller.signal)
       if (!controller.signal.aborted) onChanged()
     } catch (failure) {
       if (!controller.signal.aborted) {
@@ -31,9 +34,26 @@ export default function PostCard({ post, session, filter, onChanged, onExpired }
     }
   }
 
-  function actionButton(action, label) {
-    const available = interactionAvailable(action)
-    return <button type="button" className="interaction-button" disabled={Boolean(pending) || !available} title={available ? undefined : 'This action is not available yet.'} onClick={() => act(action)}>{pending === action ? 'Updating…' : label}</button>
+  // One control per relationship. Its label names the action it will perform next.
+  // Every label is rendered in a hidden sizer stacked in the same grid cell, so the
+  // button is always as wide as its widest label and does not move when the label changes.
+  function toggleButton(kind, active, activeLabel, inactiveLabel) {
+    const available = interactionAvailable(kind)
+    const label = active ? activeLabel : inactiveLabel
+    return (
+      <button
+        type="button"
+        className="interaction-button interaction-toggle"
+        disabled={Boolean(pending) || !available}
+        title={available ? undefined : 'This action is not available yet.'}
+        onClick={() => toggle(kind, !active)}
+      >
+        <span className="toggle-sizer" aria-hidden="true">
+          {[inactiveLabel, activeLabel, PENDING_LABEL].map((text) => <span key={text}>{text}</span>)}
+        </span>
+        <span className="toggle-label">{pending === kind ? PENDING_LABEL : label}</span>
+      </button>
+    )
   }
 
   return (
@@ -42,9 +62,8 @@ export default function PostCard({ post, session, filter, onChanged, onExpired }
       <h2>{post.title}</h2>
       {post.mediaType === 'TEXT' ? <p className="post-body">{post.body}</p> : <figure className="post-image">{post.imageUrl && !imageFailed ? <img src={post.imageUrl} alt={post.caption || post.title} loading="lazy" onError={() => setImageFailed(true)} /> : <p className="muted">This image could not be displayed.</p>}{post.body && <p className="post-body">{post.body}</p>}{post.caption && <figcaption>{post.caption}</figcaption>}</figure>}
       <div className="post-actions"><span className="like-count">{post.likes} {post.likes === 1 ? 'like' : 'likes'}</span>{session && <>
-        {filter !== 'liked' && actionButton('like', 'Like')}
-        {actionButton('unlike', 'Unlike')}
-        {!ownPost && <>{filter !== 'following' && actionButton('follow', 'Follow')}{actionButton('unfollow', 'Unfollow')}</>}
+        {toggleButton('like', post.likedByMe, 'Unlike', 'Like')}
+        {!ownPost && toggleButton('follow', post.followingAuthor, 'Unfollow', 'Follow')}
       </>}</div>
       {error && <Notice error>{error}</Notice>}
     </article>
