@@ -1,6 +1,15 @@
 # sociallens
 A social media sharing web application developed for CS 415 Software Design & Development
 
+Public application: [https://sociallens-frontend-zv3z.onrender.com](https://sociallens-frontend-zv3z.onrender.com)
+
+## Demonstration accounts
+
+Register a new account through the application to test authenticated features,
+including publishing posts, likes, follows and personalized feeds. Container
+startup applies database migrations but does not create demonstration accounts
+or seed data. For manual local setup, run the migration command shown below.
+
 ## Definition of Done
 
 A backlog item is Done when:
@@ -12,6 +21,11 @@ A backlog item is Done when:
 ## Process
 
 SocialLens follows an incremental process. Since the project is already broken up into milestones with deliverables, it naturally fits to have one milestone correspond to one increment. See docs/BACKLOG.md for the current product backlog.
+
+Related documentation: [Risk register](docs/RISK-REGISTER.md),
+[Maintenance and support plan](docs/MAINTENANCE-SUPPORT-PLAN.md),
+[Metrics report](docs/METRICS-REPORT.md), and
+[Deployment guide](docs/deployment/DEPLOYMENT.md).
 
 ## Development
 
@@ -26,8 +40,9 @@ SocialLens follows an incremental process. Since the project is already broken u
 1. Create a `.env` file in the **project root** for Docker Compose:
    ```env
    DJANGO_SECRET_KEY=your-secret-key
-   DJANGO_DEBUG=False
+   DJANGO_DEBUG=true
    ```
+   This enables uploaded-image serving for local development only. Production must use `DJANGO_DEBUG=false`.
 
 2. From the project root, build and start PostgreSQL 16 and the Django API (Gunicorn):
    ```sh
