@@ -1,8 +1,9 @@
 # Milestone 3 deployment: free-tier configuration
 
-Target: Render Free Static Site + Free Docker Web Service + Free PostgreSQL 16;
-Supabase Free Storage holds public images. These instructions are configuration,
-not evidence of a live deployment. No real credentials belong in Git or VITE_*.
+Deployed architecture: Render Free Static Site + Free Docker Web Service + Free
+PostgreSQL 16; Supabase Free Storage holds public images. Deployment evidence
+below is supplied milestone verification, not a new live check during this
+documentation update. No real credentials belong in Git or VITE_*.
 
 ## Budget and availability
 
@@ -10,7 +11,9 @@ Choose Free plans only; do not enable paid upgrades or paid disks. Confirm the
 account's bandwidth/build spending controls before creation: free compute does
 not guarantee zero overage charges on a billing-enabled account. Stop rather than
 accept any paid resource. Monitor both providers' storage/egress quotas.
-Render Free PostgreSQL expires after **30 days**; export data before expiration.
+The current Free PostgreSQL instance is reported to expire on **December 30, 2026**
+(after its 30-day free lifetime). Back up and migrate before expiration; any paid
+upgrade requires separate approval. Confirm the deadline in the provider dashboard.
 Free web services sleep after inactivity and may take longer than the frontend's
 12-second timeout to wake. Open the backend `/api/posts` first, then retry the UI.
 Do not disable throttling to make demonstrations easier.
@@ -37,7 +40,11 @@ Do not disable throttling to make demonstrations easier.
 Create Free PostgreSQL 16 and a Git-connected Free Docker Web Service in the same
 region. Use branch `main` only after the deployment PR is approved and merged.
 Backend root directory: `backend`; Dockerfile: `Dockerfile`; Docker context: `.`.
-Use the image's entrypoint/default command. Health check: `/api/posts`.
+Use the image's entrypoint/default command. The deployed service uses **TCP health
+monitoring**, rather than an HTTP health-check path. TCP confirms that the port
+accepts connections; it does not verify Django responses, PostgreSQL or Supabase.
+Use `GET /api/posts` separately for application-level verification. Earlier backend
+deployment attempts encountered health-check timeouts.
 Set the following backend environment values in Render (placeholders below):
 
 | Variable | Production value |
@@ -99,14 +106,33 @@ Create a Free Static Site connected to the same GitHub repository and `main`:
 Allow the exact frontend origin on the backend. Never enable wildcard CORS or
 credentialed cookie requests; the API uses Bearer tokens. Verify OPTIONS requests.
 
-Set **Auto-Deploy → After CI Checks Pass** on both services. Keep GitHub's peer
-approval and required checks unchanged. Render builds the backend from Git; the
+GitHub Actions handles **CI**; Render's native GitHub integration handles **CD**.
+Set **Auto-Deploy → After CI Checks Pass** on both services. Automatic backend CD
+is configured through this native integration; no GitHub Actions deploy job is used.
+Keep GitHub's peer approval and required checks unchanged. Render builds the backend from Git; the
 existing GHCR SHA image remains a CI artifact, not the deployed image source.
 No deploy-hook secret or GitHub workflow change is required. Render treats skipped
 and neutral checks as passing, so required validations must actually execute.
 Frontend/backend releases are independent; preserve backward-compatible interfaces.
 
-## Verification and release evidence
+## Recorded production deployment
+
+- Frontend: https://sociallens-frontend-zv3z.onrender.com
+- Backend: https://sociallens-backend-5u3y.onrender.com
+- PR #20, merge commit `e835c33`, passed all five required pre-merge checks and
+  both post-merge workflows. Render automatically deployed the frontend in
+  **13.9 seconds**, demonstrating CI-gated CD after the footer update.
+- Initial frontend deployment took **21.7 seconds**; successful backend deployment
+  took **44.1 seconds**. Earlier backend attempts encountered health-check timeouts.
+- A subsequent **manual** backend redeployment took **46.8 seconds**. The existing
+  text post, image post and Supabase image remained accessible afterward. This
+  verifies persistence across that redeployment, not a backup restoration.
+
+These results were supplied for Milestone 3. See [metrics](../METRICS-REPORT.md)
+for test sources and limitations and [risk register](../RISK-REGISTER.md) for
+remaining risks. Keep test posts available for later persistence checks.
+
+## Verification and release procedure
 
 Before merging, run the existing CI checks unchanged:
 
@@ -132,7 +158,7 @@ pytest against the production database role/data. Do not generate migrations dur
 deployment. A failed migration stops startup; rollback code does not undo migrations.
 
 After creation, verify and record the deployed SHA, CI URL, and both public URLs:
-1. Health endpoint, HTTPS, no redirect loop, CORS preflight, and static CSS return
+1. Public `/api/posts`, HTTPS, no redirect loop, CORS preflight, and static CSS return
    successfully. No debug traceback or secret is visible.
 2. Signed-out Public feed works; personalized feeds and publishing require login.
 3. Register/login/logout, text publication, image publication/rendering, like/unlike,
@@ -149,9 +175,9 @@ Existing API edge case: image-post requests that omit `body` raise a server erro
 the frontend sends `body` (including an empty string), which is the verified flow.
 One worker retains process-local throttle counters; restarts reset them. Do not
 scale workers/instances without shared cache configuration. Existing image publishing
-uploads twice and can leave unused objects; monitor free storage quotas. Email is not a current feature; production selects SMTP but no mail delivery is configured.
-No real
-Supabase operations, live credentials, or remote deployments are part of local tests.
+uploads twice and can leave unused objects; monitor free storage quotas. Email is
+not a current feature; production selects SMTP but no mail delivery is configured.
+Local tests do not use real Supabase operations, live credentials or remote deployments.
 
 References: [Render free limits](https://render.com/docs/free),
 [Render CI-gated deployment](https://render.com/docs/deploys),
