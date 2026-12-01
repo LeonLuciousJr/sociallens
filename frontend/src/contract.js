@@ -1,3 +1,4 @@
+import { mediaUrl } from './deployment.js'
 // Keep serialization corrections here, separate from screen components.
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -17,7 +18,7 @@ export function safeMediaUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return null
   try {
     const url = new URL(value, 'http://sociallens.local')
-    return ['http:', 'https:'].includes(url.protocol) ? value : null
+    return ['http:', 'https:'].includes(url.protocol) ? mediaUrl(value) : null
   } catch {
     return null
   }

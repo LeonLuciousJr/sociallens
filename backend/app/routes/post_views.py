@@ -1,3 +1,4 @@
+from app.validators import validate_image_size
 from rest_framework import serializers, status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated, AllowAny
@@ -15,7 +16,7 @@ class CreatePostSerializer(serializers.ModelSerializer):
         source="media_type",
         choices=MediaType.choices,
     )
-    media = serializers.ImageField(required=False, write_only=True)
+    media = serializers.ImageField(required=False, write_only=True, validators=[validate_image_size])
 
     class Meta:
         model = Post

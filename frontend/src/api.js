@@ -1,3 +1,4 @@
+import { apiUrl } from './deployment.js'
 import { readMedia, readPost, readTokenUser } from './contract.js'
 
 export const API_ROUTES = Object.freeze({
@@ -65,7 +66,7 @@ export async function request(path, { method = 'GET', body, signal, headers = {}
     controller.abort()
   }, 12000)
   try {
-    const response = await fetch(path, {
+    const response = await fetch(apiUrl(path), {
       method,
       signal: controller.signal,
       cache: 'no-store',

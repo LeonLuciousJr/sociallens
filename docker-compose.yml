@@ -24,7 +24,8 @@ services:
       DB_HOST: db
       DB_PORT: "5432"
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
-      DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+      # Local development only: Django serves filesystem uploads in debug mode.
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
     ports:
       - "8000:8000"
     volumes:

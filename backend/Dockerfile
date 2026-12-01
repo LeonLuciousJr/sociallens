@@ -1,6 +1,6 @@
 FROM python:3.13-slim
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -25,12 +25,12 @@ COPY . .
 
 COPY docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh && \
-    mkdir -p /app/uploads && \
-    chown -R appuser:appuser /app/uploads
+    mkdir -p /app/uploads /app/staticfiles && \
+    chown -R appuser:appuser /app/uploads /app/staticfiles
 
 EXPOSE 8000
 
 USER appuser
 
 ENTRYPOINT ["./docker-entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
+CMD ["gunicorn", "config.wsgi:application"]
