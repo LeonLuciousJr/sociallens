@@ -38,7 +38,7 @@ function SocialLens() {
         {(screen === 'register' || screen === 'login') && <AuthScreen key={screen} mode={screen} navigate={navigate} onSuccess={() => { setScreen('feed'); setNotice('You’re signed in. Welcome to SocialLens.') }} />}
         {screen === 'compose' && session && <ComposeScreen navigate={navigate} onPublished={() => { setScreen('feed'); setNotice('Your post has been published.') }} onExpired={expired} />}
       </main>
-      <footer className="app-footer"><span>SocialLens</span><span>A place for your perspective.</span><span>CS 415 · Milestone 1</span></footer>
+      <footer className="app-footer"><span>SocialLens</span><span>A place for your perspective.</span><span>CS 415 · Milestone 3</span></footer>
     </div>
   )
 }
