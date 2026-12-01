@@ -15,4 +15,10 @@ until python manage.py migrate --noinput; do
     sleep 3
 done
 
+python manage.py collectstatic --noinput
+
+if [ "$1" = "gunicorn" ]; then
+    shift
+    exec gunicorn "$@" --bind "0.0.0.0:${PORT:-8000}" --workers 1 --access-logfile - --error-logfile -
+fi
 exec "$@"

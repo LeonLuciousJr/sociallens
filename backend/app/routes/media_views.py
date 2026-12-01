@@ -1,3 +1,4 @@
+from app.validators import validate_image_size
 from rest_framework import serializers
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -8,7 +9,7 @@ from rest_framework.views import APIView
 from app.services.media_service import upload_image
 
 class ImageUploadSerializer(serializers.Serializer):
-    file = serializers.ImageField()
+    file = serializers.ImageField(validators=[validate_image_size])
 
 
 class ImageUploadView(APIView):
